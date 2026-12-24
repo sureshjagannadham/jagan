@@ -1,6 +1,5 @@
 name: awsprobe
-on:
-  workflow_dispatch:
+on: workflow_dispatch
 permissions:
   id-token: write
   contents: read
@@ -9,6 +8,9 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - run: |
-          T=$(curl -sS -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=sts.amazonaws.com" | python3 -c "import sys,json;print(json.load(sys.stdin)['value'])")
-          echo "$T" | cut -d. -f2 | tr '_-' '/+' | base64 -d 2>/dev/null; echo
-          aws sts assume-role-with-web-identity --role-arn arn:aws:iam::283744739430:role/Githubactions --role-session-name probe --web-identity-token "$T" --query 'Credentials.AccessKeyId' --output text 2>&1 | tail -1 || true
+          for AUD in sts.amazonaws.com sts.ap-south-1.amazonaws.com; do
+            echo "=== AUD=$AUD ==="
+            T=$(curl -sS -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=$AUD" | python3 -c "import sys,json;print(json.load(sys.stdin)['value'])")
+            echo "$T" | cut -d. -f2 | python3 -c "import sys,base64,json;s=sys.stdin.read().strip();s+='='*(-len(s)%4);j=json.loads(base64.urlsafe_b64decode(s));print('SUB='+j.get('sub',''));print('AUD='+json.dumps(j.get('aud')))"
+            aws sts assume-role-with-web-identity --role-arn arn:aws:iam::283744739430:role/Githubactions --role-session-name probe --web-identity-token "$T" --query 'Credentials.AccessKeyId' --output text 2>&1 | tail -1
+          done
